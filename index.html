@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>音乐解锁 - Unlock Music</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;700&family=Patrick+Hand&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+
+    :root {
+      --sketch-bg: #f7f5f0;
+      --sketch-text: #333;
+      --sketch-accent: #3f51b5;
+      --sketch-danger: #d32f2f;
+      --sketch-success: #388e3c;
+      --sketch-warn: #e0a800;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--sketch-bg);
+      background-image:
+        repeating-linear-gradient(0deg, transparent, transparent 31px, rgba(0,0,0,0.02) 31px, rgba(0,0,0,0.02) 32px),
+        radial-gradient(circle at 20% 50%, rgba(255,235,180,0.12), transparent 40%);
+      font-family: 'Patrick Hand', 'Comic Sans MS', 'Segoe UI', sans-serif;
+      color: var(--sketch-text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ===== Header / Nav ===== */
+    .header {
+      background: rgba(255,255,255,0.7);
+      backdrop-filter: blur(4px);
+      border-bottom: 2px solid rgba(0,0,0,0.08);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: 'Caveat', cursive;
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: var(--sketch-text);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .logo .icon { font-size: 1.8rem; }
+
+    .nav {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+
+    .nav wired-button {
+      --wired-button-active-color: var(--sketch-accent);
+    }
+
+    .nav wired-button.active {
+      color: var(--sketch-accent);
+    }
+
+    .header-spacer { flex: 1; }
+
+    .header-info {
+      font-size: 0.8rem;
+      color: #999;
+      text-align: right;
+    }
+
+    /* ===== Main ===== */
+    .main {
+      flex: 1;
+      max-width: 900px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 32px 24px;
+    }
+
+    .page { display: none; }
+    .page.active { display: block; }
+
+    /* ===== Drop Zone ===== */
+    .drop-zone {
+      border: 3px dashed #aaa;
+      border-radius: 12px;
+      padding: 48px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      background: rgba(255,255,255,0.5);
+      position: relative;
+    }
+
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: var(--sketch-accent);
+      background: rgba(63, 81, 181, 0.05);
+    }
+
+    .drop-zone .upload-icon {
+      font-size: 3rem;
+      margin-bottom: 12px;
+    }
+
+    .drop-zone .drop-text {
+      font-family: 'Caveat', cursive;
+      font-size: 1.6rem;
+      color: var(--sketch-text);
+      margin: 0 0 8px;
+    }
+
+    .drop-zone .drop-hint {
+      font-size: 1rem;
+      color: #888;
+    }
+
+    .drop-zone .drop-hint .highlight {
+      color: var(--sketch-accent);
+      font-weight: bold;
+    }
+
+    /* ===== File List ===== */
+    .file-list {
+      margin-top: 24px;
+    }
+
+    .file-list-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .file-list-header h3 {
+      font-family: 'Caveat', cursive;
+      font-size: 1.5rem;
+      margin: 0;
+    }
+
+    .file-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0 8px;
+    }
+
+    .file-table th {
+      text-align: left;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      color: #999;
+      padding: 4px 12px;
+      letter-spacing: 0.5px;
+    }
+
+    .file-row {
+      background: rgba(255,255,255,0.7);
+      transition: background 0.15s;
+    }
+
+    .file-row:hover {
+      background: rgba(255,255,255,0.95);
+    }
+
+    .file-row td {
+      padding: 10px 12px;
+      font-size: 0.95rem;
+    }
+
+    .file-row td:first-child { border-radius: 8px 0 0 8px; }
+    .file-row td:last-child { border-radius: 0 8px 8px 0; }
+
+    .file-status {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 12px;
+      font-size: 0.85rem;
+    }
+
+    .file-status.pending { background: #fff3cd; color: #856404; }
+    .file-status.processing { background: #d1ecf1; color: #0c5460; }
+    .file-status.done { background: #d4edda; color: #155724; }
+    .file-status.error { background: #f8d7da; color: #721c24; }
+
+    /* ===== Section Title ===== */
+    .section-title {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .section-title h2 {
+      font-family: 'Caveat', cursive;
+      font-size: 2rem;
+      margin: 0;
+    }
+
+    .section-title .line {
+      flex: 1;
+      height: 2px;
+      background: repeating-linear-gradient(90deg, #ccc 0, #ccc 8px, transparent 8px, transparent 14px);
+    }
+
+    /* ===== Settings Form ===== */
+    .settings-form {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .form-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .form-row label {
+      min-width: 120px;
+      font-size: 1rem;
+      color: #555;
+    }
+
+    .form-row wired-input {
+      flex: 1;
+      min-width: 200px;
+    }
+
+    .form-hint {
+      font-size: 0.85rem;
+      color: #999;
+      margin-top: 4px;
+    }
+
+    .save-bar {
+      display: flex;
+      justify-content: flex-end;
+      gap: 12px;
+      margin-top: 24px;
+      padding-top: 16px;
+      border-top: 2px dashed #ddd;
+    }
+
+    /* ===== FAQ ===== */
+    .faq-content {
+      line-height: 1.8;
+    }
+
+    .faq-content h3 {
+      font-family: 'Caveat', cursive;
+      font-size: 1.5rem;
+      color: var(--sketch-accent);
+      margin: 24px 0 8px;
+    }
+
+    .faq-content p {
+      margin: 8px 0;
+      font-size: 1rem;
+      color: #555;
+    }
+
+    .faq-content code {
+      background: #f0f0f0;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-family: 'Consolas', monospace;
+      font-size: 0.9rem;
+    }
+
+    .faq-content .faq-item {
+      margin-bottom: 20px;
+    }
+
+    .faq-content .faq-q {
+      font-weight: bold;
+      color: var(--sketch-text);
+      margin-bottom: 6px;
+    }
+
+    .faq-content .faq-a {
+      color: #666;
+    }
+
+    /* ===== Info Bar ===== */
+    .info-bar {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+      padding: 12px 16px;
+      background: rgba(63, 81, 181, 0.06);
+      border-radius: 8px;
+      border: 1px dashed rgba(63, 81, 181, 0.2);
+      font-size: 0.95rem;
+      color: #555;
+    }
+
+    .info-bar .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 16px;
+      font-size: 0.8rem;
+      background: #e8f5e9;
+      color: #2e7d32;
+    }
+
+    /* ===== Footer ===== */
+    .footer {
+      border-top: 2px dashed #ddd;
+      padding: 20px 24px;
+      text-align: center;
+      font-size: 0.85rem;
+      color: #999;
+    }
+
+    .footer .footer-links {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .footer a {
+      color: var(--sketch-accent);
+      text-decoration: none;
+    }
+
+    .footer a:hover { text-decoration: underline; }
+
+    /* ===== Toast ===== */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: #333;
+      color: #fff;
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      transition: transform 0.3s ease;
+      z-index: 200;
+    }
+
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ===== Tabs wrapper ===== */
+    wired-tabs {
+      margin-bottom: 20px;
+    }
+
+    wired-tab {
+      min-width: 100%;
+    }
+
+    /* ===== Responsive ===== */
+    @media (max-width: 600px) {
+      .header { padding: 8px 12px; gap: 12px; }
+      .logo { font-size: 1.3rem; }
+      .main { padding: 20px 12px; }
+      .drop-zone { padding: 32px 16px; }
+      .form-row label { min-width: 100%; }
+      .header-info { display: none; }
+    }
+  </style>
+  <script type="module" crossorigin src="/assets/index-CmmSFM1B.js"></script>
+</head>
+<body>
+  <!-- ===== Header ===== -->
+  <header class="header">
+    <a class="logo" href="#" data-page="app">
+      <span class="icon">🎵</span>
+      <span>音乐解锁</span>
+    </a>
+    <nav class="nav">
+      <wired-button id="navApp" class="nav-btn active" elevation="1" data-page="app">应用</wired-button>
+      <wired-button id="navSettings" class="nav-btn" elevation="1" data-page="settings">设置</wired-button>
+      <wired-button id="navFaq" class="nav-btn" elevation="1" data-page="faq">答疑</wired-button>
+    </nav>
+    <div class="header-spacer"></div>
+    <div class="header-info">
+      <div>App: 0.6.0 (a11caaa)</div>
+      <div>SDK: 0.1.12</div>
+    </div>
+  </header>
+
+  <!-- ===== Main ===== -->
+  <main class="main">
+
+    <!-- ===== Page: 应用 ===== -->
+    <section class="page active" id="page-app">
+      <div class="section-title">
+        <h2>应用</h2>
+        <div class="line"></div>
+      </div>
+
+      <div class="info-bar">
+        <span>🔒 在浏览器内对文件进行解锁，</span>
+        <span class="badge">零上传</span>
+      </div>
+
+      <!-- Drop Zone -->
+      <div class="drop-zone" id="dropZone">
+        <div class="upload-icon">📁</div>
+        <p class="drop-text">拖放或点我选择需要解密的文件</p>
+        <p class="drop-hint">支持 <span class="highlight">NCM</span> · <span class="highlight">QMC</span> · <span class="highlight">KGM</span> · <span class="highlight">KGG</span> · <span class="highlight">MFLAC</span> 等格式</p>
+        <input type="file" id="fileInput" multiple accept=".ncm,.qmc0,.qmc3,.qmcflac,.qmcogg,.kgm,.kgma,.vpr,.mflac,.mgg,.mggl,.tkm,.kwm" style="display:none;">
+      </div>
+
+      <!-- File List -->
+      <div class="file-list" id="fileListContainer" style="display:none;">
+        <div class="file-list-header">
+          <h3>文件列表 (<span id="fileCount">0</span>)</h3>
+          <div style="display:flex; gap:8px;">
+            <wired-button id="decryptAllBtn" elevation="2">🔓 全部解密</wired-button>
+            <wired-button id="clearAllBtn" elevation="1">🗑️ 清空</wired-button>
+          </div>
+        </div>
+        <table class="file-table">
+          <thead>
+            <tr>
+              <th style="width:35%;">文件名</th>
+              <th style="width:15%;">格式</th>
+              <th style="width:15%;">大小</th>
+              <th style="width:20%;">状态</th>
+              <th style="width:15%;">操作</th>
+            </tr>
+          </thead>
+          <tbody id="fileTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===== Page: 设置 ===== -->
+    <section class="page" id="page-settings">
+      <div class="section-title">
+        <h2>设置</h2>
+        <div class="line"></div>
+      </div>
+
+      <p style="color:#666; margin-bottom:20px;">在这里你可以设置应用的基本配置。设定将在保存后生效。</p>
+
+      <wired-tabs selected="qmc">
+        <wired-tab name="qmc" label="QMCv2 密钥">
+          <div style="padding:16px 0;">
+            <wired-card elevation="1" fill="#e3f2fd">
+              <div style="padding:12px;">
+                <h3 style="font-family:'Caveat',cursive; font-size:1.4rem; margin:0 0 12px;">QMCv2 密钥管理</h3>
+                <div class="settings-form">
+                  <div class="form-row">
+                    <label>ESS 密钥 (hex)</label>
+                    <wired-input placeholder="如：00000000..." value=""></wired-input>
+                  </div>
+                  <div class="form-row">
+                    <label>Android 密钥</label>
+                    <wired-input placeholder="输入 Android 端导出的密钥" value=""></wired-input>
+                  </div>
+                  <div class="form-row">
+                    <label>自动匹配密钥</label>
+                    <wired-toggle checked></wired-toggle>
+                  </div>
+                </div>
+              </div>
+            </wired-card>
+          </div>
+        </wired-tab>
+
+        <wired-tab name="kwm" label="KWMv2 密钥">
+          <div style="padding:16px 0;">
+            <wired-card elevation="1" fill="#f3e5f5">
+              <div style="padding:12px;">
+                <h3 style="font-family:'Caveat',cursive; font-size:1.4rem; margin:0 0 12px;">KWMv2 密钥管理</h3>
+                <div class="settings-form">
+                  <div class="form-row">
+                    <label>酷我 VIP 密钥</label>
+                    <wired-input placeholder="输入酷我音乐 VIP 密钥" value=""></wired-input>
+                  </div>
+                  <div class="form-row">
+                    <label>解扰算法</label>
+                    <wired-toggle checked></wired-toggle>
+                  </div>
+                </div>
+              </div>
+            </wired-card>
+          </div>
+        </wired-tab>
+
+        <wired-tab name="kgg" label="KGG 密钥">
+          <div style="padding:16px 0;">
+            <wired-card elevation="1" fill="#fff3e0">
+              <div style="padding:12px;">
+                <h3 style="font-family:'Caveat',cursive; font-size:1.4rem; margin:0 0 12px;">KGG 密钥管理</h3>
+                <div class="settings-form">
+                  <div class="form-row">
+                    <label>酷狗 KGG 密钥</label>
+                    <wired-input placeholder="输入 KGG 文件密钥" value=""></wired-input>
+                  </div>
+                  <div class="form-row">
+                    <label>自动检测</label>
+                    <wired-toggle checked></wired-toggle>
+                  </div>
+                </div>
+              </div>
+            </wired-card>
+          </div>
+        </wired-tab>
+
+        <wired-tab name="qtfm" label="蜻蜓 FM">
+          <div style="padding:16px 0;">
+            <wired-card elevation="1" fill="#e8f5e9">
+              <div style="padding:12px;">
+                <h3 style="font-family:'Caveat',cursive; font-size:1.4rem; margin:0 0 12px;">蜻蜓 FM 设置</h3>
+                <div class="settings-form">
+                  <div class="form-row">
+                    <label>设备 ID</label>
+                    <wired-input placeholder="输入设备标识" value=""></wired-input>
+                  </div>
+                  <div class="form-row">
+                    <label>启用解密</label>
+                    <wired-toggle></wired-toggle>
+                  </div>
+                </div>
+              </div>
+            </wired-card>
+          </div>
+        </wired-tab>
+      </wired-tabs>
+
+      <div class="save-bar">
+        <wired-button id="resetSettingsBtn" elevation="1">重置</wired-button>
+        <wired-button id="saveSettingsBtn" elevation="2">💾 保存</wired-button>
+      </div>
+    </section>
+
+    <!-- ===== Page: 答疑 ===== -->
+    <section class="page" id="page-faq">
+      <div class="section-title">
+        <h2>答疑</h2>
+        <div class="line"></div>
+      </div>
+
+      <p style="color:#666; margin-bottom:20px;">从目录选择一项来查看相关说明。也欢迎造访"音乐解锁-交流"交流群进行交流。</p>
+
+      <wired-tabs selected="qqmusic">
+        <wired-tab name="qqmusic" label="QQ 音乐">
+          <div class="faq-content" style="padding:16px 0;">
+            <div class="faq-item">
+              <div class="faq-q">Q: 支持哪些 QQ 音乐格式？</div>
+              <div class="faq-a">A: 支持 <code>.qmc0</code>、<code>.qmc3</code>、<code>.qmcflac</code>、<code>.qmcogg</code> 以及新版的 <code>.mflac</code>、<code>.mgg</code> 格式。直接拖入即可自动识别。</div>
+            </div>
+            <div class="faq-item">
+              <div class="faq-q">Q: 提示"找不到密钥"怎么办？</div>
+              <div class="faq-a">A: 部分新格式需要从客户端导出密钥。可以在「设置 → QMCv2 密钥」中手动填入，或开启自动匹配。</div>
+            </div>
+            <div class="faq-item">
+              <div class="faq-q">Q: 解密后音质有损失吗？</div>
+              <div class="faq-a">A: 没有。解密过程只是移除加密层，不会对音频数据进行重新编码，原始音质完整保留。</div>
+            </div>
+          </div>
+        </wired-tab>
+
+        <wired-tab name="kuwo" label="酷我音乐">
+          <div class="faq-content" style="padding:16px 0;">
+            <div class="faq-item">
+              <div class="faq-q">Q: 酷我音乐支持什么格式？</div>
+              <div class="faq-a">A: 支持 <code>.kwm</code> 格式。需要 VIP 密钥才能解密，可在设置页面填入。</div>
+            </div>
+            <div class="faq-item">
+              <div class="faq-q">Q: 如何获取酷我 VIP 密钥？</div>
+              <div class="faq-a">A: 密钥通常存储在酷我音乐客户端的配置文件中，具体路径因平台而异。请参考社区教程获取。</div>
+            </div>
+          </div>
+        </wired-tab>
+
+        <wired-tab name="kugou" label="酷狗音乐">
+          <div class="faq-content" style="padding:16px 0;">
+            <div class="faq-item">
+              <div class="faq-q">Q: 酷狗音乐支持什么格式？</div>
+              <div class="faq-a">A: 支持 <code>.kgm</code>、<code>.kgma</code>、<code>.vpr</code>、<code>.kgg</code> 以及 <code>.mggl</code> 等格式。</div>
+            </div>
+            <div class="faq-item">
+              <div class="faq-q">Q: KGG 格式需要特殊处理吗？</div>
+              <div class="faq-a">A: KGG 是较新的加密格式，需要在「设置 → KGG 密钥」中配置对应密钥。</div>
+            </div>
+          </div>
+        </wired-tab>
+
+        <wired-tab name="android" label="安卓模拟器">
+          <div class="faq-content" style="padding:16px 0;">
+            <div class="faq-item">
+              <div class="faq-q">Q: 可以在安卓模拟器中使用吗？</div>
+              <div class="faq-a">A: 可以。推荐使用 Chrome 浏览器打开本页面，模拟器中需确保浏览器版本支持 WebAssembly。</div>
+            </div>
+            <div class="faq-item">
+              <div class="faq-q">Q: 文件操作受限怎么办？</div>
+              <div class="faq-a">A: 部分模拟器可能限制文件系统访问，建议通过"选择文件"按钮而非拖放来添加文件。</div>
+            </div>
+          </div>
+        </wired-tab>
+
+        <wired-tab name="other" label="其它问题">
+          <div class="faq-content" style="padding:16px 0;">
+            <div class="faq-item">
+              <div class="faq-q">Q: 文件会上传到服务器吗？</div>
+              <div class="faq-a">A: 不会。所有解密操作完全在浏览器本地完成，文件不会离开你的设备。</div>
+            </div>
+            <div class="faq-item">
+              <div class="faq-q">Q: 支持批量解密吗？</div>
+              <div class="faq-a">A: 支持。可以同时选择多个文件，点击「全部解密」即可批量处理。</div>
+            </div>
+            <div class="faq-item">
+              <div class="faq-q">Q: 解密后文件保存在哪里？</div>
+              <div class="faq-a">A: 点击文件列表中的「下载」按钮，文件会保存到浏览器的默认下载目录。</div>
+            </div>
+          </div>
+        </wired-tab>
+
+        <wired-tab name="about" label="关于项目">
+          <div class="faq-content" style="padding:16px 0;">
+            <h3>关于音乐解锁</h3>
+            <p>音乐解锁 (Unlock Music) 是一个开源项目，旨在帮助用户在本地浏览器中解密已购买的音乐文件。</p>
+            <p>项目基于 MIT 协议开源，代码托管于 <a href="https://git.um-react.app/um/um-react" target="_blank" style="color:var(--sketch-accent);">代码仓库</a>。</p>
+            <h3>技术栈</h3>
+            <p>前端：React + TypeScript + Vite</p>
+            <p>解密核心：WebAssembly (WASM)</p>
+            <p>本演示页 UI 使用 <a href="https://github.com/rough-stuff/wired-elements" target="_blank" style="color:var(--sketch-accent);">wired-elements</a> 手绘风组件库</p>
+            <h3>版权</h3>
+            <p>© 2019 - 2026 Unlock Music · MIT License</p>
+          </div>
+        </wired-tab>
+      </wired-tabs>
+    </section>
+
+  </main>
+
+  <!-- ===== Footer ===== -->
+  <footer class="footer">
+    <div class="footer-links">
+      <a href="https://git.um-react.app/um/um-react" target="_blank">音乐解锁</a>
+      <a href="https://git.um-react.app/um/um-react/src/branch/main/LICENSE" target="_blank">MIT 协议</a>
+      <span>v0.6.0</span>
+    </div>
+    <div>© 2019 - 2026 Unlock Music · 本页面 UI 采用 wired-elements 手绘风组件</div>
+  </footer>
+
+  <!-- ===== Toast ===== -->
+  <div class="toast" id="toast"></div>
+
+  <!-- ===== Hidden file input is inside dropZone ===== -->
+</body>
+</html>
