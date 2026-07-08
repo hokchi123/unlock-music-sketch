@@ -314,8 +314,16 @@ window.addEventListener('DOMContentLoaded', () => {
       console.log('[AI 小镇] 精灵图加载完成');
     };
 
+    // 加载原版贴图
+    const tilesetImg = new Image();
+    tilesetImg.src = './assets/gentle-obj.png';
+    tilesetImg.onload = () => {
+      console.log('[AI 小镇] 原版贴图加载完成');
+      aiTown.loadTileset(tilesetImg);
+    };
+
     // 创建并启动 AI 小镇
-    const aiTown = new AITown(canvas, { seed: 42, opacity: 0.4, npcScale: 1.5 });
+    const aiTown = new AITown(canvas, { seed: 42, opacity: 0.5, npcScale: 1.5 });
     aiTown.loadSprite(spriteImg);
     aiTown.start();
 
