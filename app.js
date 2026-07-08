@@ -322,10 +322,20 @@ window.addEventListener('DOMContentLoaded', () => {
       aiTown.loadTileset(tilesetImg);
     };
 
-    // 创建并启动 AI 小镇
+    // 创建 AI 小镇实例
     const aiTown = new AITown(canvas, { seed: 42, opacity: 0.6, npcScale: 1.5 });
     aiTown.loadSprite(spriteImg);
-    aiTown.start();
+
+    // 等待手绘字体加载完成后启动，确保 Canvas 文字正确渲染
+    const startTown = () => aiTown.start();
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        console.log('[AI 小镇] 手绘字体已就绪');
+        startTown();
+      });
+    } else {
+      startTown();
+    }
 
     console.log('[AI 小镇] 3 个角色已启动，正在自由走动...');
     console.log('[AI 小镇] 角色：Lucky（乐天派）、Bob（暴躁老哥）、Alice（科学家）');

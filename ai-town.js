@@ -1,15 +1,15 @@
 // ============================================================
-// AI 小镇 — 降级保真版 v3
+// AI 小镇 — 降级保真版 v4（手绘风格）
 // 基于 a16z-infra/ai-town 的角色、记忆和对话系统
 // 使用原版 gentle-obj.png 贴图 + gentle.js 地图数据
-// 3 个角色 + 1 个场景 + 10 条记忆 + 自动剧情
+// Canvas 内所有 UI 采用 RoughJS 手绘风格，与页面 wired-elements 一致
+// 每次刷新抖动种子不同，呈现"每次都不一样"的手绘效果
 // ============================================================
 
 // ===== 原版地图数据 =====
 import { bgtiles, objmap, tiledim, tilesetpxw, tilesetpxh, mapwidth, mapheight } from './gentle-map.js';
 
 // ===== 精灵帧定义（精确复制自原版 spritesheets/f1.ts f3.ts f4.ts） =====
-// 每个角色 4 方向 × 3 帧，坐标为精灵图中的像素位置
 const SPRITE_DATA = {
   f1: { // Lucky
     down:  { x: 0,   y: 0  },
@@ -37,6 +37,10 @@ const CHARACTERS = [
   { name: 'Bob',   character: 'f4', color: '#8D6E63' },
   { name: 'Alice', character: 'f3', color: '#9C27B0' },
 ];
+
+// ===== 手绘字体 =====
+const FONT_HAND = "'Patrick Hand', 'Comic Sans MS', 'Segoe UI', cursive";
+const FONT_TITLE = "'Caveat', 'Patrick Hand', cursive";
 
 // ===== 10 条预置记忆（中文） =====
 const SEED_MEMORIES = {
@@ -94,7 +98,7 @@ const DIALOGUE_TEMPLATES = {
     '能快点吗？我的番茄还等着浇水呢。',
     '现在没人欣赏一个打理良好的花园了。',
     '橡树可以活两百年。不过没人关心这个。',
-    '有时候我在想……算了， forget it。',
+    '有时候我在想……算了，无所谓了。',
     '你又来了？我刚好想一个人待着。',
     '别踩我的花。那边，小心点。',
   ],
@@ -139,26 +143,210 @@ function mulberry32(seed) {
   };
 }
 
+// ============================================================
+// 手绘风格 Canvas 渲染辅助 —— 模拟 RoughJS 的抖动效果
+// 每次页面加载时用不同的种子初始化，使每次刷新都不同
+// ============================================================
+
+class SketchRenderer {
+  constructor() {
+    // 用时间戳做种子，每次刷新都不同
+    this.jitterRng = mulberry32(Date.now() & 0xffffffff);
+    // 预生成一些抖动值
+    this._jitterCache = [];
+    for (let i = 0; i < 2000; i++) {
+      this._jitterCache.push((this.jitterRng() - 0.5) * 2);
+    }
+    this._jitterIdx = 0;
+  }
+
+  // 获取下一个抖动值
+  nextJitter() {
+    const v = this._jitterCache[this._jitterIdx];
+    this._jitterIdx = (this._jitterIdx + 1) % this._jitterCache.length;
+    return v;
+  }
+
+  // 重置抖动索引（每帧开始时调用，保证同一元素的抖动在帧间稳定）
+  resetFrame() {
+    this._jitterIdx = 0;
+  }
+
+  // 手绘矩形：用 2 条略微偏移的线段绘制每条边
+  roughRect(ctx, x, y, w, h, options = {}) {
+    const fill = options.fill;
+    const stroke = options.stroke;
+    const lineWidth = options.lineWidth || 1.5;
+    const j = options.jitter !== undefined ? options.jitter : 1.2;
+
+    // 填充
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fillRect(x, y, w, h);
+    }
+
+    // 手绘边框 —— 每条边用 2 段微微弯曲的线
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lineWidth;
+      ctx.lineCap = 'round';
+
+      // 上边
+      ctx.beginPath();
+      ctx.moveTo(x + this.nextJitter() * j, y + this.nextJitter() * j);
+      ctx.lineTo(x + w + this.nextJitter() * j, y + this.nextJitter() * j);
+      ctx.stroke();
+      // 右边
+      ctx.beginPath();
+      ctx.moveTo(x + w + this.nextJitter() * j, y + this.nextJitter() * j);
+      ctx.lineTo(x + w + this.nextJitter() * j, y + h + this.nextJitter() * j);
+      ctx.stroke();
+      // 下边
+      ctx.beginPath();
+      ctx.moveTo(x + w + this.nextJitter() * j, y + h + this.nextJitter() * j);
+      ctx.lineTo(x + this.nextJitter() * j, y + h + this.nextJitter() * j);
+      ctx.stroke();
+      // 左边
+      ctx.beginPath();
+      ctx.moveTo(x + this.nextJitter() * j, y + h + this.nextJitter() * j);
+      ctx.lineTo(x + this.nextJitter() * j, y + this.nextJitter() * j);
+      ctx.stroke();
+    }
+  }
+
+  // 手绘圆角矩形（用于气泡）
+  roughRoundRect(ctx, x, y, w, h, r, options = {}) {
+    const fill = options.fill;
+    const stroke = options.stroke;
+    const lineWidth = options.lineWidth || 1.5;
+    const j = options.jitter !== undefined ? options.jitter : 1.0;
+
+    if (fill) {
+      ctx.fillStyle = fill;
+      // 用普通圆角矩形做填充
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lineWidth;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // 用多段直线模拟手绘圆角矩形
+      const segs = 40;
+      ctx.beginPath();
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const angle = t * Math.PI * 2 - Math.PI / 2;
+        // 圆角矩形参数方程的近似
+        let cx, cy, rr;
+        const mx = x + w / 2, my = y + h / 2;
+        const dx = Math.max(Math.abs(Math.cos(angle)) * (w / 2 - r), 0) + r;
+        const dy = Math.max(Math.abs(Math.sin(angle)) * (h / 2 - r), 0) + r;
+        const signX = Math.cos(angle) > 0 ? 1 : -1;
+        const signY = Math.sin(angle) > 0 ? 1 : -1;
+        // 直接用圆角矩形边缘
+        const px = mx + signX * Math.min(Math.abs(Math.cos(angle)) * w / 2, w / 2 - r) + (Math.abs(Math.cos(angle)) > (w/2-r)/(w/2) ? signX * r * Math.cos(angle) / Math.abs(Math.cos(angle)) : 0);
+        const py = my + signY * Math.min(Math.abs(Math.sin(angle)) * h / 2, h / 2 - r) + (Math.abs(Math.sin(angle)) > (h/2-r)/(h/2) ? signY * r * Math.sin(angle) / Math.abs(Math.sin(angle)) : 0);
+
+        if (i === 0) ctx.moveTo(px + this.nextJitter() * j, py + this.nextJitter() * j);
+        else ctx.lineTo(px + this.nextJitter() * j, py + this.nextJitter() * j);
+      }
+      ctx.stroke();
+    }
+  }
+
+  // 手绘椭圆（用于阴影）
+  roughEllipse(ctx, cx, cy, rx, ry, options = {}) {
+    const fill = options.fill || 'rgba(0,0,0,0.25)';
+    const j = options.jitter !== undefined ? options.jitter : 0.6;
+
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 手绘轮廓
+    if (options.stroke) {
+      ctx.strokeStyle = options.stroke;
+      ctx.lineWidth = options.lineWidth || 1;
+      const segs = 24;
+      ctx.beginPath();
+      for (let i = 0; i <= segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const px = cx + Math.cos(a) * rx + this.nextJitter() * j;
+        const py = cy + Math.sin(a) * ry + this.nextJitter() * j;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+  }
+
+  // 手绘虚线（用于分割线）
+  roughDashedLine(ctx, x1, y1, x2, y2, options = {}) {
+    const dashLen = options.dashLen || 8;
+    const gapLen = options.gapLen || 6;
+    const stroke = options.stroke || '#ccc';
+    const j = options.jitter !== undefined ? options.jitter : 0.8;
+
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = options.lineWidth || 1.5;
+    ctx.lineCap = 'round';
+
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.sqrt(dx * dx + dy * dy);
+    const nx = dx / len, ny = dy / len;
+    let pos = 0;
+    let draw = true;
+    while (pos < len) {
+      const end = Math.min(pos + (draw ? dashLen : gapLen), len);
+      if (draw) {
+        ctx.beginPath();
+        ctx.moveTo(x1 + nx * pos + this.nextJitter() * j, y1 + ny * pos + this.nextJitter() * j);
+        ctx.lineTo(x1 + nx * end + this.nextJitter() * j, y1 + ny * end + this.nextJitter() * j);
+        ctx.stroke();
+      }
+      pos = end;
+      draw = !draw;
+    }
+  }
+}
+
+// ============================================================
+// AI 小镇主类
+// ============================================================
+
 class AITown {
   constructor(canvas, options = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.ctx.imageSmoothingEnabled = false;
 
+    // 手绘渲染器
+    this.sketch = new SketchRenderer();
+
     // ===== 原版地图参数 =====
     this.tileDim = tiledim || 32;
     this.tileSetPxW = tilesetpxw || 1440;
     this.tileSetPxH = tilesetpxh || 1024;
-    this.mapCols = mapwidth || 64;    // 地图宽度（tile 数）
-    this.mapRows = mapheight || 48;   // 地图高度（tile 数）
+    this.mapCols = mapwidth || 64;
+    this.mapRows = mapheight || 48;
     this.bgTiles = bgtiles;
     this.objTiles = objmap;
-    this.numTilesX = Math.floor(this.tileSetPxW / this.tileDim); // 45
-    this.numTilesY = Math.floor(this.tileSetPxH / this.tileDim); // 32
+    this.numTilesX = Math.floor(this.tileSetPxW / this.tileDim);
+    this.numTilesY = Math.floor(this.tileSetPxH / this.tileDim);
 
     this.npcScale = options.npcScale || 1.5;
-    this.bgOpacity = options.opacity || 0.55;  // 背景透明度
-    this.npcOpacity = 1.0;                      // 角色不透明
+    this.bgOpacity = options.opacity || 0.55;
 
     this.npcs = [];
     this.memories = {};
@@ -177,14 +365,12 @@ class AITown {
     this.particles = [];
     this.mapCanvas = null;
 
-    // 可视区域边界（tile 坐标），在 render 中动态计算
     this._visibleBounds = { xMin: 0, xMax: this.mapCols, yMin: 0, yMax: this.mapRows };
 
     this.init();
   }
 
   init() {
-    // 创建角色 —— 初始位置在地图中央偏下
     const startY = Math.floor(this.mapRows * 0.5);
     this.npcs = CHARACTERS.map((char, i) => ({
       ...char,
@@ -195,7 +381,7 @@ class AITown {
       dir: 'down',
       frame: 0,
       frameTime: 0,
-      speed: 0.75 + this.rng() * 0.3,  // 接近原版 0.75 tiles/sec
+      speed: 0.75 + this.rng() * 0.3,
       state: 'wander',
       stateTimer: 0,
       partner: null,
@@ -206,7 +392,6 @@ class AITown {
       this.memories[char.name] = [...SEED_MEMORIES[char.name]];
     });
 
-    // 萤火虫粒子
     for (let i = 0; i < 25; i++) {
       this.particles.push({
         x: this.rng() * this.mapCols,
@@ -224,13 +409,11 @@ class AITown {
   loadTileset(img) { this.tilesetImg = img; this.prerenderMap(); }
   loadSprite(img) { this.spriteImg = img; }
 
-  // ===== 预渲染地图到离屏 canvas =====
   prerenderMap() {
     if (!this.tilesetImg || !this.tilesetImg.complete) return;
-
     const ts = this.tileDim;
-    const mapPxW = this.mapCols * ts;  // 64 * 32 = 2048
-    const mapPxH = this.mapRows * ts;  // 48 * 32 = 1536
+    const mapPxW = this.mapCols * ts;
+    const mapPxH = this.mapRows * ts;
 
     this.mapCanvas = document.createElement('canvas');
     this.mapCanvas.width = mapPxW;
@@ -238,8 +421,6 @@ class AITown {
     const mctx = this.mapCanvas.getContext('2d');
     mctx.imageSmoothingEnabled = false;
 
-    // 渲染所有背景层 + 对象层
-    // 原版数据格式: layer[x][y]，x=水平(0..63)，y=垂直(0..47)
     const allLayers = [...this.bgTiles, ...this.objTiles];
     for (const layer of allLayers) {
       if (!layer) continue;
@@ -249,14 +430,10 @@ class AITown {
         for (let y = 0; y < col.length; y++) {
           const tileIdx = col[y];
           if (tileIdx === -1 || tileIdx === undefined || tileIdx === null) continue;
-
-          // 贴图在 tileset 中的像素位置
           const sx = (tileIdx % this.numTilesX) * ts;
           const sy = Math.floor(tileIdx / this.numTilesX) * ts;
-          // 在地图画布上的像素位置
-          const dx = x * ts;  // x 是水平
-          const dy = y * ts;  // y 是垂直
-
+          const dx = x * ts;
+          const dy = y * ts;
           mctx.drawImage(this.tilesetImg, sx, sy, ts, ts, dx, dy, ts, ts);
         }
       }
@@ -361,16 +538,13 @@ class AITown {
   }
 
   moveNpc(npc, dirX, dirY, dt) {
-    const speed = npc.speed * dt;  // tiles per second
+    const speed = npc.speed * dt;
     npc.x += dirX * speed;
     npc.y += dirY * speed;
-
-    // 限制在可视区域内（使用上一帧计算的可视边界）
     const b = this._visibleBounds;
-    const margin = 1;  // 距离边缘 1 tile 的缓冲
+    const margin = 1;
     npc.x = Math.max(b.xMin + margin, Math.min(b.xMax - margin, npc.x));
     npc.y = Math.max(b.yMin + margin, Math.min(b.yMax - margin, npc.y));
-
     if (Math.abs(dirX) > Math.abs(dirY)) npc.dir = dirX > 0 ? 'right' : 'left';
     else npc.dir = dirY > 0 ? 'down' : 'up';
   }
@@ -436,17 +610,16 @@ class AITown {
     if (this.storyLog.length > 20) this.storyLog.shift();
   }
 
-  // ===== 计算可视区域（tile 坐标） =====
   computeVisibleBounds(scale, offX, offY) {
     const ts = this.tileDim;
     const w = this.canvas.width;
     const h = this.canvas.height;
-    // 屏幕像素 → tile 坐标: tile = (pixel - offset) / (ts * scale)
-    const xMin = Math.max(0, (0 - offX) / (ts * scale));
-    const xMax = Math.min(this.mapCols, (w - offX) / (ts * scale));
-    const yMin = Math.max(0, (0 - offY) / (ts * scale));
-    const yMax = Math.min(this.mapRows, (h - offY) / (ts * scale));
-    this._visibleBounds = { xMin, xMax, yMin, yMax };
+    this._visibleBounds = {
+      xMin: Math.max(0, (0 - offX) / (ts * scale)),
+      xMax: Math.min(this.mapCols, (w - offX) / (ts * scale)),
+      yMin: Math.max(0, (0 - offY) / (ts * scale)),
+      yMax: Math.min(this.mapRows, (h - offY) / (ts * scale)),
+    };
   }
 
   // ===== 渲染 =====
@@ -456,12 +629,15 @@ class AITown {
     const h = this.canvas.height;
     const ts = this.tileDim;
 
-    // ===== 1. 绘制背景地图（带透明度） =====
+    // 每帧重置抖动索引，保证同一 UI 元素的抖动在帧间稳定
+    this.sketch.resetFrame();
+
+    // ===== 1. 背景地图 =====
     let scale, offX, offY;
     if (this.mapCanvas) {
-      const mapPxW = this.mapCols * ts;  // 2048
-      const mapPxH = this.mapRows * ts;  // 1536
-      scale = Math.max(w / mapPxW, h / mapPxH);  // 铺满
+      const mapPxW = this.mapCols * ts;
+      const mapPxH = this.mapRows * ts;
+      scale = Math.max(w / mapPxW, h / mapPxH);
       const drawW = mapPxW * scale;
       const drawH = mapPxH * scale;
       offX = (w - drawW) / 2;
@@ -480,10 +656,9 @@ class AITown {
       offY = 0;
     }
 
-    // 计算可视区域，供角色边界限制使用
     this.computeVisibleBounds(scale, offX, offY);
 
-    // ===== 2. 绘制萤火虫粒子（不透明） =====
+    // ===== 2. 萤火虫粒子 =====
     this.particles.forEach(p => {
       const alpha = 0.3 + 0.4 * Math.sin(p.phase);
       ctx.fillStyle = `rgba(255, 230, 100, ${alpha})`;
@@ -492,13 +667,13 @@ class AITown {
       ctx.fill();
     });
 
-    // ===== 3. 绘制角色（完全不透明） =====
+    // ===== 3. 角色 =====
     this.npcs.forEach(npc => this.drawNpc(npc, scale, offX, offY));
 
-    // ===== 4. 绘制对话气泡（不透明） =====
+    // ===== 4. 对话气泡 =====
     this.bubbles.forEach(bubble => this.drawBubble(bubble, scale, offX, offY));
 
-    // ===== 5. UI 叠加层 =====
+    // ===== 5. 手绘 UI =====
     this.drawUI();
   }
 
@@ -509,46 +684,49 @@ class AITown {
     const py = npc.y * ts * scale + offY;
     const drawSize = ts * scale * this.npcScale;
 
-    // 阴影
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.beginPath();
-    ctx.ellipse(px, py + drawSize * 0.42, drawSize * 0.28, drawSize * 0.1, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // 手绘阴影
+    this.sketch.roughEllipse(ctx, px, py + drawSize * 0.42, drawSize * 0.28, drawSize * 0.1, {
+      fill: 'rgba(0,0,0,0.25)',
+      jitter: 0.5,
+    });
 
-    // 精灵图 —— 使用精确的像素坐标
+    // 精灵图
     if (this.spriteImg && this.spriteImg.complete) {
       const spriteInfo = SPRITE_DATA[npc.character];
       if (spriteInfo) {
         const dirData = spriteInfo[npc.dir] || spriteInfo.down;
-        const sx = dirData.x + npc.frame * 32;  // 每帧偏移 32px
+        const sx = dirData.x + npc.frame * 32;
         const sy = dirData.y;
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(
-          this.spriteImg,
-          sx, sy, 32, 32,                    // 源
-          px - drawSize / 2, py - drawSize / 2, drawSize, drawSize  // 目标
-        );
+        ctx.drawImage(this.spriteImg, sx, sy, 32, 32,
+          px - drawSize / 2, py - drawSize / 2, drawSize, drawSize);
       }
     } else {
-      // 后备：彩色圆圈
       ctx.fillStyle = npc.color;
       ctx.beginPath();
       ctx.arc(px, py, drawSize * 0.3, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // 名字标签
-    ctx.font = 'bold 11px monospace';
+    // 手绘名字标签
+    ctx.font = `bold 13px ${FONT_HAND}`;
     ctx.textAlign = 'center';
-    const nameW = ctx.measureText(npc.name).width + 8;
-    ctx.fillStyle = 'rgba(0,0,0,0.65)';
-    ctx.fillRect(px - nameW / 2, py - drawSize * 0.62, nameW, 14);
-    ctx.fillStyle = '#fff';
-    ctx.fillText(npc.name, px, py - drawSize * 0.52);
+    const nameW = ctx.measureText(npc.name).width + 14;
+    const nameH = 18;
+    const tagX = px - nameW / 2;
+    const tagY = py - drawSize * 0.65;
+    this.sketch.roughRect(ctx, tagX, tagY, nameW, nameH, {
+      fill: 'rgba(255, 250, 240, 0.88)',
+      stroke: 'rgba(60, 50, 40, 0.5)',
+      lineWidth: 1.2,
+      jitter: 0.8,
+    });
+    ctx.fillStyle = '#444';
+    ctx.fillText(npc.name, px, tagY + 13);
 
     // 对话状态指示
     if (npc.state === 'talk') {
-      ctx.font = '12px monospace';
+      ctx.font = `14px ${FONT_HAND}`;
       ctx.fillText('💬', px + drawSize * 0.35, py - drawSize * 0.2);
     }
   }
@@ -561,40 +739,49 @@ class AITown {
 
     const alpha = Math.min(1, bubble.life);
     ctx.globalAlpha = alpha;
-    ctx.font = '12px "Microsoft YaHei", "PingFang SC", sans-serif';
-    const text = bubble.text.length > 28 ? bubble.text.substring(0, 25) + '...' : bubble.text;
-    const textWidth = ctx.measureText(text).width;
-    const bubbleW = textWidth + 16;
-    const bubbleH = 24;
 
-    // 气泡背景
-    ctx.fillStyle = 'rgba(255,255,255,0.95)';
-    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
-    ctx.lineWidth = 1;
-    this.roundRect(ctx, px - bubbleW / 2, py - bubbleH, bubbleW, bubbleH, 6);
+    // 手绘字体
+    ctx.font = `15px ${FONT_HAND}`;
+    const text = bubble.text.length > 26 ? bubble.text.substring(0, 23) + '...' : bubble.text;
+    const textWidth = ctx.measureText(text).width;
+    const bubbleW = textWidth + 20;
+    const bubbleH = 28;
+    const r = 8;
+
+    // 手绘气泡背景
+    this.sketch.roughRoundRect(ctx, px - bubbleW / 2, py - bubbleH, bubbleW, bubbleH, r, {
+      fill: 'rgba(255, 252, 245, 0.95)',
+      stroke: 'rgba(60, 50, 40, 0.4)',
+      lineWidth: 1.5,
+      jitter: 1.0,
+    });
+
+    // 手绘气泡尾巴
+    ctx.fillStyle = 'rgba(255, 252, 245, 0.95)';
+    ctx.strokeStyle = 'rgba(60, 50, 40, 0.4)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    const tailJ = this.sketch.nextJitter() * 0.8;
+    ctx.moveTo(px - 5 + tailJ, py + tailJ);
+    ctx.lineTo(px + 5 + tailJ, py + tailJ);
+    ctx.lineTo(px + tailJ, py + 7 + tailJ);
+    ctx.closePath();
     ctx.fill();
     ctx.stroke();
-
-    // 气泡尾巴
-    ctx.beginPath();
-    ctx.moveTo(px - 4, py);
-    ctx.lineTo(px + 4, py);
-    ctx.lineTo(px, py + 6);
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(255,255,255,0.95)';
-    ctx.fill();
 
     // 文字
     ctx.fillStyle = '#333';
     ctx.textAlign = 'center';
-    ctx.fillText(text, px, py - bubbleH / 2 + 4);
+    ctx.fillText(text, px, py - bubbleH / 2 + 5);
     ctx.globalAlpha = 1;
   }
 
   drawUI() {
     const ctx = this.ctx;
     const w = this.canvas.width;
-    ctx.font = 'bold 12px "Microsoft YaHei", monospace';
+
+    // ===== 左上角状态面板 =====
+    ctx.font = `15px ${FONT_HAND}`;
     ctx.textAlign = 'left';
 
     const dayProgress = Math.min(1, (Date.now() - this.dayStartTime) / this.dayDuration);
@@ -605,41 +792,81 @@ class AITown {
       infoLines.push(`${stateIcon} ${npc.name} — ${memCount}条记忆`);
     });
 
-    let yOff = 8;
+    // 计算面板尺寸
+    let maxW = 0;
     infoLines.forEach(line => {
-      const tw = ctx.measureText(line).width + 12;
-      ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      ctx.fillRect(8, yOff, tw, 16);
-      ctx.fillStyle = '#fff';
-      ctx.fillText(line, 14, yOff + 12);
-      yOff += 18;
+      const tw = ctx.measureText(line).width;
+      if (tw > maxW) maxW = tw;
+    });
+    const panelW = maxW + 24;
+    const panelH = infoLines.length * 20 + 12;
+    const panelX = 10;
+    const panelY = 10;
+
+    // 手绘面板背景
+    this.sketch.roughRect(ctx, panelX, panelY, panelW, panelH, {
+      fill: 'rgba(255, 250, 240, 0.82)',
+      stroke: 'rgba(60, 50, 40, 0.35)',
+      lineWidth: 1.3,
+      jitter: 1.0,
     });
 
+    // 手绘虚线分隔
+    this.sketch.roughDashedLine(ctx,
+      panelX + 8, panelY + 42,
+      panelX + panelW - 8, panelY + 42,
+      { stroke: 'rgba(60, 50, 40, 0.2)', dashLen: 5, gapLen: 4, jitter: 0.6 }
+    );
+
+    // 标题
+    ctx.font = `bold 17px ${FONT_TITLE}`;
+    ctx.fillStyle = '#3f51b5';
+    ctx.fillText(infoLines[0], panelX + 12, panelY + 22);
+
+    // 时间
+    ctx.font = `14px ${FONT_HAND}`;
+    ctx.fillStyle = '#888';
+    ctx.fillText(infoLines[1], panelX + 12, panelY + 38);
+
+    // 角色状态
+    ctx.font = `14px ${FONT_HAND}`;
+    ctx.fillStyle = '#555';
+    for (let i = 2; i < infoLines.length; i++) {
+      ctx.fillText(infoLines[i], panelX + 12, panelY + 42 + (i - 1) * 20);
+    }
+
+    // ===== 右上角剧情日志 =====
     if (this.storyLog.length > 0) {
       const recent = this.storyLog.slice(-3).reverse();
       ctx.textAlign = 'right';
-      let sy = 8;
-      recent.forEach(s => {
+      ctx.font = `14px ${FONT_HAND}`;
+
+      let storyMaxW = 0;
+      const storyLines = recent.map(s => {
         const line = `[D${s.day}] ${s.text}`;
-        const displayLine = line.length > 30 ? line.substring(0, 27) + '...' : line;
-        const tw = ctx.measureText(displayLine).width + 12;
-        ctx.fillStyle = 'rgba(0,0,0,0.5)';
-        ctx.fillRect(w - tw - 8, sy, tw, 16);
-        ctx.fillStyle = '#ffe082';
-        ctx.fillText(displayLine, w - 14, sy + 12);
-        sy += 18;
+        const displayLine = line.length > 28 ? line.substring(0, 25) + '...' : line;
+        const tw = ctx.measureText(displayLine).width;
+        if (tw > storyMaxW) storyMaxW = tw;
+        return displayLine;
+      });
+
+      const sPanelW = storyMaxW + 24;
+      const sPanelH = storyLines.length * 20 + 12;
+      const sPanelX = w - sPanelW - 10;
+      const sPanelY = 10;
+
+      this.sketch.roughRect(ctx, sPanelX, sPanelY, sPanelW, sPanelH, {
+        fill: 'rgba(255, 250, 240, 0.82)',
+        stroke: 'rgba(60, 50, 40, 0.35)',
+        lineWidth: 1.3,
+        jitter: 1.0,
+      });
+
+      ctx.fillStyle = '#8d6e63';
+      storyLines.forEach((line, i) => {
+        ctx.fillText(line, w - 22, sPanelY + 22 + i * 20);
       });
     }
-  }
-
-  roundRect(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
   }
 
   getStatus() {
