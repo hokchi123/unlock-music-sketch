@@ -323,7 +323,7 @@ window.addEventListener('DOMContentLoaded', () => {
     };
 
     // 创建并启动 AI 小镇
-    const aiTown = new AITown(canvas, { seed: 42, opacity: 0.5, npcScale: 1.5 });
+    const aiTown = new AITown(canvas, { seed: 42, opacity: 0.6, npcScale: 1.5 });
     aiTown.loadSprite(spriteImg);
     aiTown.start();
 

@@ -1,83 +1,134 @@
 // ============================================================
-// AI 小镇 — 降级保真版
+// AI 小镇 — 降级保真版 v3
 // 基于 a16z-infra/ai-town 的角色、记忆和对话系统
 // 使用原版 gentle-obj.png 贴图 + gentle.js 地图数据
 // 3 个角色 + 1 个场景 + 10 条记忆 + 自动剧情
 // ============================================================
 
 // ===== 原版地图数据 =====
-import { bgtiles, objmap, tilesetpath, tiledim, screenxtiles, screenytiles, tilesetpxw, tilesetpxh } from './gentle-map.js';
+import { bgtiles, objmap, tiledim, tilesetpxw, tilesetpxh, mapwidth, mapheight } from './gentle-map.js';
 
-// ===== 精灵图帧定义（来自原项目 f1.ts / f3.ts / f4.ts） =====
-const SPRITE_FRAMES = {
-  f1: { row: 0, col: 0 },
-  f3: { row: 0, col: 3 },
-  f4: { row: 0, col: 6 },
+// ===== 精灵帧定义（精确复制自原版 spritesheets/f1.ts f3.ts f4.ts） =====
+// 每个角色 4 方向 × 3 帧，坐标为精灵图中的像素位置
+const SPRITE_DATA = {
+  f1: { // Lucky
+    down:  { x: 0,   y: 0  },
+    left:  { x: 0,   y: 32 },
+    right: { x: 0,   y: 64 },
+    up:    { x: 0,   y: 96 },
+  },
+  f3: { // Alice
+    down:  { x: 192, y: 0  },
+    left:  { x: 192, y: 32 },
+    right: { x: 192, y: 65 },
+    up:    { x: 192, y: 96 },
+  },
+  f4: { // Bob
+    down:  { x: 288, y: 0  },
+    left:  { x: 288, y: 32 },
+    right: { x: 288, y: 64 },
+    up:    { x: 288, y: 96 },
+  },
 };
 
-// ===== 3 个角色定义（来自原项目 data/characters.ts） =====
+// ===== 3 个角色定义 =====
 const CHARACTERS = [
-  { name: 'Lucky', character: 'f1', identity: 'Lucky is always happy and curious, and he loves cheese.', plan: 'You want to hear all the gossip.', color: '#4CAF50' },
-  { name: 'Bob', character: 'f4', identity: 'Bob is always grumpy and he loves trees.', plan: 'You want to avoid people as much as possible.', color: '#8D6E63' },
-  { name: 'Alice', character: 'f3', identity: 'Alice is a famous scientist.', plan: 'You want to figure out how the world works.', color: '#9C27B0' },
+  { name: 'Lucky', character: 'f1', color: '#4CAF50' },
+  { name: 'Bob',   character: 'f4', color: '#8D6E63' },
+  { name: 'Alice', character: 'f3', color: '#9C27B0' },
 ];
 
-// ===== 10 条预置记忆 =====
+// ===== 10 条预置记忆（中文） =====
 const SEED_MEMORIES = {
   Lucky: [
-    { description: 'I had a wonderful conversation with Bob about his garden.', importance: 6, time: 'Day 1' },
-    { description: 'I found a wheel of cheese near the old oak tree.', importance: 8, time: 'Day 1' },
-    { description: 'Alice told me a riddle about the stars.', importance: 7, time: 'Day 2' },
-    { description: 'I saw a squirrel today and chased it for 10 minutes.', importance: 5, time: 'Day 2' },
-    { description: 'Bob finally smiled when I brought him tomato seeds.', importance: 7, time: 'Day 3' },
-    { description: 'I finished reading "A Brief History of Time".', importance: 6, time: 'Day 3' },
-    { description: 'Alice and I debated about quantum mechanics.', importance: 8, time: 'Day 4' },
-    { description: 'I cooked a cheese dish for everyone.', importance: 6, time: 'Day 4' },
-    { description: 'I dreamed about traveling to Mars last night.', importance: 4, time: 'Day 5' },
-    { description: 'I told Bob a joke about trees today.', importance: 5, time: 'Day 5' },
+    { description: '我和 Bob 聊了他花园的事，很开心。', importance: 6, time: '第1天' },
+    { description: '我在老橡树旁边发现了一整块奶酪！', importance: 8, time: '第1天' },
+    { description: 'Alice 给我出了一个关于星星的谜语。', importance: 7, time: '第2天' },
+    { description: '今天看到一只松鼠，追了它十分钟。', importance: 5, time: '第2天' },
+    { description: '我给 Bob 带了番茄种子，他终于笑了。', importance: 7, time: '第3天' },
+    { description: '我读完了《时间简史》，太精彩了。', importance: 6, time: '第3天' },
+    { description: 'Alice 和我讨论了量子力学的问题。', importance: 8, time: '第4天' },
+    { description: '我给大家做了一道奶酪料理。', importance: 6, time: '第4天' },
+    { description: '昨晚我梦见自己去了火星。', importance: 4, time: '第5天' },
+    { description: '今天给 Bob 讲了个关于树的笑话。', importance: 5, time: '第5天' },
   ],
   Bob: [
-    { description: 'Lucky wouldn\'t stop talking about cheese again.', importance: 5, time: 'Day 1' },
-    { description: 'I planted new tomato seedlings today.', importance: 6, time: 'Day 1' },
-    { description: 'Alice asked me about the soil composition.', importance: 7, time: 'Day 2' },
-    { description: 'I found a rare moss growing on the old oak.', importance: 7, time: 'Day 2' },
-    { description: 'Lucky brought me tomato seeds. It was thoughtful.', importance: 8, time: 'Day 3' },
-    { description: 'I pruned the apple tree today.', importance: 6, time: 'Day 3' },
-    { description: 'I overheard Alice explaining photosynthesis to Lucky.', importance: 5, time: 'Day 4' },
-    { description: 'Lucky\'s cheese dish was actually quite good.', importance: 7, time: 'Day 4' },
-    { description: 'A deer visited my garden at dawn.', importance: 6, time: 'Day 5' },
-    { description: 'Sometimes I wonder if I should have gone to college.', importance: 8, time: 'Day 5' },
+    { description: 'Lucky 又在不停地说奶酪的事了。', importance: 5, time: '第1天' },
+    { description: '今天种了新的番茄苗。', importance: 6, time: '第1天' },
+    { description: 'Alice 来问我土壤的成分。', importance: 7, time: '第2天' },
+    { description: '我在老橡树上发现了一种罕见的苔藓。', importance: 7, time: '第2天' },
+    { description: 'Lucky 给我带了番茄种子，挺贴心的。', importance: 8, time: '第3天' },
+    { description: '今天修剪了苹果树。', importance: 6, time: '第3天' },
+    { description: '我听到 Alice 给 Lucky 讲光合作用。', importance: 5, time: '第4天' },
+    { description: 'Lucky 做的奶酪料理居然还挺好吃。', importance: 7, time: '第4天' },
+    { description: '黎明时有一只鹿来到了我的花园。', importance: 6, time: '第5天' },
+    { description: '有时候我在想，如果当初上了大学会怎样。', importance: 8, time: '第5天' },
   ],
   Alice: [
-    { description: 'I explained my theory about dark matter to Lucky.', importance: 7, time: 'Day 1' },
-    { description: 'The stars last night were particularly bright.', importance: 8, time: 'Day 1' },
-    { description: 'I told Lucky a riddle he still hasn\'t figured out.', importance: 5, time: 'Day 2' },
-    { description: 'Bob\'s garden has surprisingly diverse soil microbiome.', importance: 7, time: 'Day 2' },
-    { description: 'I had a breakthrough on my unified field theory today.', importance: 9, time: 'Day 3' },
-    { description: 'I tried to explain quantum entanglement to Bob.', importance: 5, time: 'Day 3' },
-    { description: 'Lucky and I had a brilliant debate about the multiverse.', importance: 8, time: 'Day 4' },
-    { description: 'I observed an unusual light pattern near the forest.', importance: 8, time: 'Day 4' },
-    { description: 'I realized my riddle about the horizon was wrong.', importance: 6, time: 'Day 5' },
-    { description: 'The universe spoke to me today. It said: "Keep looking."', importance: 9, time: 'Day 5' },
+    { description: '我给 Lucky 讲了我的暗物质理论。', importance: 7, time: '第1天' },
+    { description: '昨晚的星星格外明亮。', importance: 8, time: '第1天' },
+    { description: '我给 Lucky 出了个谜语，他到现在还没猜出来。', importance: 5, time: '第2天' },
+    { description: 'Bob 的花园里土壤微生物群落出奇地丰富。', importance: 7, time: '第2天' },
+    { description: '今天统一场论有了重大突破！', importance: 9, time: '第3天' },
+    { description: '我试着给 Bob 解释量子纠缠。', importance: 5, time: '第3天' },
+    { description: 'Lucky 和我讨论了多元宇宙，非常精彩。', importance: 8, time: '第4天' },
+    { description: '我在森林附近观察到了异常的光线模式。', importance: 8, time: '第4天' },
+    { description: '我意识到关于地平线的谜语其实是我搞错了。', importance: 6, time: '第5天' },
+    { description: '宇宙今天对我说话了，它说："继续寻找吧。"', importance: 9, time: '第5天' },
   ],
 };
 
+// ===== 对话模板（中文） =====
 const DIALOGUE_TEMPLATES = {
-  Lucky: ['Hey {target}! Guess what? I found the most amazing cheese today!', 'I was reading about black holes last night.', 'Have you seen any squirrels around?', 'Life is too short to be grumpy. Want some cheese?', 'I had the wildest dream about Mars!'],
-  Bob: ['...Oh, it\'s you. I was just pruning my trees.', 'Can we make this quick? My tomatoes need watering.', 'Nobody appreciates a well-tended garden these days.', 'Oak trees can live for 200 years. Not that anyone cares.', 'Sometimes I wonder... nah, forget it.'],
-  Alice: ['Ah, {target}. I was just observing the light patterns.', 'Tell me: what exists between a thought and a memory?', 'The universe is a riddle wrapped in an equation.', 'I had a breakthrough today. The constants are not constant.', 'Do you see that star? It died a thousand years ago.'],
+  Lucky: [
+    '嘿 {target}！你猜怎么着？我今天找到了超棒的奶酪！',
+    '我昨晚在看关于黑洞的书，太神奇了！',
+    '你看到附近的松鼠了吗？',
+    '人生苦短，别那么严肃嘛。来点奶酪？',
+    '我做了一个关于火星的梦，太疯狂了！',
+    '{target}，你觉得宇宙的尽头是什么？',
+    '我今天在老橡树下面发现了一朵奇怪的蘑菇。',
+  ],
+  Bob: [
+    '……哦，是你啊。我正在修剪树木。',
+    '能快点吗？我的番茄还等着浇水呢。',
+    '现在没人欣赏一个打理良好的花园了。',
+    '橡树可以活两百年。不过没人关心这个。',
+    '有时候我在想……算了， forget it。',
+    '你又来了？我刚好想一个人待着。',
+    '别踩我的花。那边，小心点。',
+  ],
+  Alice: [
+    '啊，{target}。我刚才在观察光线模式。',
+    '告诉我：一个想法和一段记忆之间存在着什么？',
+    '宇宙是一个被方程式包裹的谜语。',
+    '我今天有了一个突破——常数不是恒定的。',
+    '你看到那颗星了吗？它在千年前就已死去。',
+    '时间和空间不过是同一枚硬币的两面。',
+    '我昨晚梦到了一个公式，醒来就忘了。',
+  ],
 };
 
+// ===== 剧情事件（中文） =====
 const STORY_EVENTS = [
-  '{char1} and {char2} had a heated debate near the old oak tree.',
-  '{char1} discovered something unusual by the river and told {char2}.',
-  '{char2} shared a meal with {char1} while watching the sunset.',
-  '{char1} got lost in thought while {char2} tried to snap them out of it.',
-  'A mysterious light appeared in the sky. {char1} and {char2} both saw it.',
-  '{char1} helped {char2} with their garden.',
-  '{char1} told a terrible joke. {char2} pretended not to hear it.',
-  '{char1} and {char2} sat in silence, watching the fireflies.',
+  '{char1} 和 {char2} 在老橡树旁进行了一场激烈的辩论。',
+  '{char1} 在河边发现了不寻常的东西，告诉了 {char2}。',
+  '{char2} 和 {char1} 一起看着日落，分享了食物。',
+  '{char1} 陷入了沉思，{char2} 试图把他拉回现实。',
+  '天空中出现了一道神秘的光，{char1} 和 {char2} 都看到了。',
+  '{char1} 帮 {char2} 打理了花园。',
+  '{char1} 讲了一个冷笑话，{char2} 假装没听到。',
+  '{char1} 和 {char2} 静静地坐着，看萤火虫飞舞。',
+  '{char1} 和 {char2} 在篝火旁聊到了深夜。',
+  '{char2} 给 {char1} 看了自己种的稀有植物。',
 ];
+
+// ===== 记忆模板（中文） =====
+const MEMORY_TEMPLATES = {
+  Lucky: '今天和 {partner} 聊了天，很有趣。',
+  Bob: '{partner} 又来打扰我种树了。',
+  Alice: '和 {partner} 的对话揭示了一些新的模式。',
+};
 
 function mulberry32(seed) {
   return function () {
@@ -95,22 +146,22 @@ class AITown {
     this.ctx.imageSmoothingEnabled = false;
 
     // ===== 原版地图参数 =====
-    this.tileDim = tiledim || 32;        // 32px per tile
-    this.tileSetPxW = tilesetpxw || 1440; // tileset width
-    this.tileSetPxH = tilesetpxh || 1024; // tileset height
-    this.mapCols = 48;                    // 地图列数
-    this.mapRows = 48;                    // 地图行数
-    this.bgTiles = bgtiles;              // 背景层
-    this.objTiles = objmap;              // 对象层
+    this.tileDim = tiledim || 32;
+    this.tileSetPxW = tilesetpxw || 1440;
+    this.tileSetPxH = tilesetpxh || 1024;
+    this.mapCols = mapwidth || 64;    // 地图宽度（tile 数）
+    this.mapRows = mapheight || 48;   // 地图高度（tile 数）
+    this.bgTiles = bgtiles;
+    this.objTiles = objmap;
     this.numTilesX = Math.floor(this.tileSetPxW / this.tileDim); // 45
     this.numTilesY = Math.floor(this.tileSetPxH / this.tileDim); // 32
 
     this.npcScale = options.npcScale || 1.5;
-    this.opacity = options.opacity || 0.5;
+    this.bgOpacity = options.opacity || 0.55;  // 背景透明度
+    this.npcOpacity = 1.0;                      // 角色不透明
 
     this.npcs = [];
     this.memories = {};
-    this.conversations = [];
     this.storyLog = [];
     this.dayCount = 1;
     this.dayStartTime = Date.now();
@@ -124,32 +175,31 @@ class AITown {
     this.running = false;
     this.bubbles = [];
     this.particles = [];
-
-    // 预渲染地图到离屏 canvas（只渲染一次，大幅提升性能）
     this.mapCanvas = null;
+
+    // 可视区域边界（tile 坐标），在 render 中动态计算
+    this._visibleBounds = { xMin: 0, xMax: this.mapCols, yMin: 0, yMax: this.mapRows };
 
     this.init();
   }
 
   init() {
-    // 创建角色 —— 放在地图底部区域
-    const bottomY = this.mapRows - 6; // 接近底部
+    // 创建角色 —— 初始位置在地图中央偏下
+    const startY = Math.floor(this.mapRows * 0.5);
     this.npcs = CHARACTERS.map((char, i) => ({
       ...char,
-      x: 8 + i * 12 + this.rng() * 3,
-      y: bottomY + this.rng() * 4,
-      tx: 8 + i * 12,
-      ty: bottomY + this.rng() * 4,
+      x: 10 + i * 15 + this.rng() * 3,
+      y: startY + this.rng() * (this.mapRows * 0.4),
+      tx: 10 + i * 15,
+      ty: startY + this.rng() * (this.mapRows * 0.4),
       dir: 'down',
       frame: 0,
       frameTime: 0,
-      speed: 0.02 + this.rng() * 0.01,
+      speed: 0.75 + this.rng() * 0.3,  // 接近原版 0.75 tiles/sec
       state: 'wander',
       stateTimer: 0,
       partner: null,
       talkCooldown: 0,
-      spriteRow: SPRITE_FRAMES[char.character].row,
-      spriteCol: SPRITE_FRAMES[char.character].col,
     }));
 
     CHARACTERS.forEach(char => {
@@ -157,12 +207,12 @@ class AITown {
     });
 
     // 萤火虫粒子
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 25; i++) {
       this.particles.push({
         x: this.rng() * this.mapCols,
         y: this.rng() * this.mapRows,
-        vx: (this.rng() - 0.5) * 0.01,
-        vy: (this.rng() - 0.5) * 0.01,
+        vx: (this.rng() - 0.5) * 0.015,
+        vy: (this.rng() - 0.5) * 0.015,
         phase: this.rng() * Math.PI * 2,
         size: 1 + this.rng() * 2,
       });
@@ -179,31 +229,33 @@ class AITown {
     if (!this.tilesetImg || !this.tilesetImg.complete) return;
 
     const ts = this.tileDim;
-    const mapW = this.mapCols * ts;  // 48 * 32 = 1536
-    const mapH = this.mapRows * ts;  // 48 * 32 = 1536
+    const mapPxW = this.mapCols * ts;  // 64 * 32 = 2048
+    const mapPxH = this.mapRows * ts;  // 48 * 32 = 1536
 
     this.mapCanvas = document.createElement('canvas');
-    this.mapCanvas.width = mapW;
-    this.mapCanvas.height = mapH;
+    this.mapCanvas.width = mapPxW;
+    this.mapCanvas.height = mapPxH;
     const mctx = this.mapCanvas.getContext('2d');
     mctx.imageSmoothingEnabled = false;
 
     // 渲染所有背景层 + 对象层
+    // 原版数据格式: layer[x][y]，x=水平(0..63)，y=垂直(0..47)
     const allLayers = [...this.bgTiles, ...this.objTiles];
     for (const layer of allLayers) {
       if (!layer) continue;
-      for (let rowIdx = 0; rowIdx < layer.length; rowIdx++) {
-        const row = layer[rowIdx];
-        if (!row) continue;
-        for (let colIdx = 0; colIdx < row.length; colIdx++) {
-          const tileIdx = row[colIdx];
-          if (tileIdx === -1 || tileIdx === undefined) continue;
+      for (let x = 0; x < layer.length; x++) {
+        const col = layer[x];
+        if (!col) continue;
+        for (let y = 0; y < col.length; y++) {
+          const tileIdx = col[y];
+          if (tileIdx === -1 || tileIdx === undefined || tileIdx === null) continue;
 
-          // 计算贴图在 tileset 中的位置
+          // 贴图在 tileset 中的像素位置
           const sx = (tileIdx % this.numTilesX) * ts;
           const sy = Math.floor(tileIdx / this.numTilesX) * ts;
-          const dx = colIdx * ts;
-          const dy = rowIdx * ts;
+          // 在地图画布上的像素位置
+          const dx = x * ts;  // x 是水平
+          const dy = y * ts;  // y 是垂直
 
           mctx.drawImage(this.tilesetImg, sx, sy, ts, ts, dx, dy, ts, ts);
         }
@@ -257,7 +309,7 @@ class AITown {
           }
           break;
       }
-      if (npc.state === 'wander' && npc.talkCooldown <= 0 && this.rng() < 0.003) {
+      if (npc.state === 'wander' && npc.talkCooldown <= 0 && this.rng() < 0.004) {
         this.tryStartConversation(npc);
       }
     });
@@ -309,19 +361,25 @@ class AITown {
   }
 
   moveNpc(npc, dirX, dirY, dt) {
-    const speed = npc.speed * 60 * dt;
-    npc.x += dirX * speed; npc.y += dirY * speed;
-    // 限制在地图底部 2/3 区域（让角色在下半部分活动）
-    npc.x = Math.max(2, Math.min(this.mapCols - 3, npc.x));
-    npc.y = Math.max(this.mapRows * 0.5, Math.min(this.mapRows - 2, npc.y));
+    const speed = npc.speed * dt;  // tiles per second
+    npc.x += dirX * speed;
+    npc.y += dirY * speed;
+
+    // 限制在可视区域内（使用上一帧计算的可视边界）
+    const b = this._visibleBounds;
+    const margin = 1;  // 距离边缘 1 tile 的缓冲
+    npc.x = Math.max(b.xMin + margin, Math.min(b.xMax - margin, npc.x));
+    npc.y = Math.max(b.yMin + margin, Math.min(b.yMax - margin, npc.y));
+
     if (Math.abs(dirX) > Math.abs(dirY)) npc.dir = dirX > 0 ? 'right' : 'left';
     else npc.dir = dirY > 0 ? 'down' : 'up';
   }
 
   pickNewDestination(npc) {
-    npc.tx = 3 + this.rng() * (this.mapCols - 6);
-    // 目标在地图下半部分
-    npc.ty = this.mapRows * 0.5 + this.rng() * (this.mapRows * 0.5 - 3);
+    const b = this._visibleBounds;
+    const margin = 2;
+    npc.tx = b.xMin + margin + this.rng() * (b.xMax - b.xMin - margin * 2);
+    npc.ty = b.yMin + margin + this.rng() * (b.yMax - b.yMin - margin * 2);
   }
 
   tryStartConversation(npc) {
@@ -348,26 +406,22 @@ class AITown {
     const lines = DIALOGUE_TEMPLATES[npcA.name] || [];
     if (lines.length > 0) {
       const line = lines[Math.floor(this.rng() * lines.length)].replace('{target}', npcB.name);
-      this.bubbles.push({ npc: npcA, text: line, life: 3.5, maxLife: 3.5 });
+      this.bubbles.push({ npc: npcA, text: line, life: 4, maxLife: 4 });
     }
     setTimeout(() => {
       if (!this.running) return;
       const replyLines = DIALOGUE_TEMPLATES[npcB.name] || [];
       if (replyLines.length > 0) {
         const line = replyLines[Math.floor(this.rng() * replyLines.length)].replace('{target}', npcA.name);
-        this.bubbles.push({ npc: npcB, text: line, life: 3.5, maxLife: 3.5 });
+        this.bubbles.push({ npc: npcB, text: line, life: 4, maxLife: 4 });
       }
-    }, 1500);
+    }, 1800);
   }
 
   recordMemory(npc, partner) {
-    const templates = {
-      Lucky: `I talked with ${partner.name} today.`,
-      Bob: `${partner.name} interrupted my gardening.`,
-      Alice: `My conversation with ${partner.name} revealed new patterns.`,
-    };
-    const description = (templates[npc.name] || `I had a conversation with ${partner.name}.`) + ` (Day ${this.dayCount})`;
-    this.memories[npc.name].push({ description, importance: 5 + Math.floor(this.rng() * 5), time: `Day ${this.dayCount}` });
+    const template = MEMORY_TEMPLATES[npc.name] || '今天和 {partner} 聊了天。';
+    const description = template.replace('{partner}', partner.name) + `（第${this.dayCount}天）`;
+    this.memories[npc.name].push({ description, importance: 5 + Math.floor(this.rng() * 5), time: `第${this.dayCount}天` });
     if (this.memories[npc.name].length > 30) this.memories[npc.name].shift();
   }
 
@@ -382,6 +436,19 @@ class AITown {
     if (this.storyLog.length > 20) this.storyLog.shift();
   }
 
+  // ===== 计算可视区域（tile 坐标） =====
+  computeVisibleBounds(scale, offX, offY) {
+    const ts = this.tileDim;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    // 屏幕像素 → tile 坐标: tile = (pixel - offset) / (ts * scale)
+    const xMin = Math.max(0, (0 - offX) / (ts * scale));
+    const xMax = Math.min(this.mapCols, (w - offX) / (ts * scale));
+    const yMin = Math.max(0, (0 - offY) / (ts * scale));
+    const yMax = Math.min(this.mapRows, (h - offY) / (ts * scale));
+    this._visibleBounds = { xMin, xMax, yMin, yMax };
+  }
+
   // ===== 渲染 =====
   render() {
     const ctx = this.ctx;
@@ -389,39 +456,34 @@ class AITown {
     const h = this.canvas.height;
     const ts = this.tileDim;
 
-    ctx.save();
-    ctx.globalAlpha = this.opacity;
-
-    // ===== 绘制预渲染的地图 =====
+    // ===== 1. 绘制背景地图（带透明度） =====
+    let scale, offX, offY;
     if (this.mapCanvas) {
-      // 地图原始尺寸 1536x1536，缩放铺满屏幕宽度
-      const mapPx = this.mapCols * ts; // 1536
-      const scale = Math.max(w / mapPx, h / mapPx); // 铺满
-      const drawW = mapPx * scale;
-      const drawH = mapPx * scale;
-      // 居中
-      const offsetX = (w - drawW) / 2;
-      const offsetY = (h - drawH) / 2;
+      const mapPxW = this.mapCols * ts;  // 2048
+      const mapPxH = this.mapRows * ts;  // 1536
+      scale = Math.max(w / mapPxW, h / mapPxH);  // 铺满
+      const drawW = mapPxW * scale;
+      const drawH = mapPxH * scale;
+      offX = (w - drawW) / 2;
+      offY = (h - drawH) / 2;
 
-      ctx.drawImage(this.mapCanvas, offsetX, offsetY, drawW, drawH);
-
-      // 保存缩放参数供角色绘制使用
-      this._renderScale = scale;
-      this._renderOffsetX = offsetX;
-      this._renderOffsetY = offsetY;
+      ctx.save();
+      ctx.globalAlpha = this.bgOpacity;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(this.mapCanvas, offX, offY, drawW, drawH);
+      ctx.restore();
     } else {
-      // 后备：纯色背景
       ctx.fillStyle = '#2d4a2b';
       ctx.fillRect(0, 0, w, h);
-      this._renderScale = w / (this.mapCols * ts);
-      this._renderOffsetX = 0;
-      this._renderOffsetY = 0;
+      scale = w / (this.mapCols * ts);
+      offX = 0;
+      offY = 0;
     }
 
-    // ===== 萤火虫粒子 =====
-    const scale = this._renderScale || 1;
-    const offX = this._renderOffsetX || 0;
-    const offY = this._renderOffsetY || 0;
+    // 计算可视区域，供角色边界限制使用
+    this.computeVisibleBounds(scale, offX, offY);
+
+    // ===== 2. 绘制萤火虫粒子（不透明） =====
     this.particles.forEach(p => {
       const alpha = 0.3 + 0.4 * Math.sin(p.phase);
       ctx.fillStyle = `rgba(255, 230, 100, ${alpha})`;
@@ -430,15 +492,13 @@ class AITown {
       ctx.fill();
     });
 
-    // ===== 角色 =====
+    // ===== 3. 绘制角色（完全不透明） =====
     this.npcs.forEach(npc => this.drawNpc(npc, scale, offX, offY));
 
-    // ===== 对话气泡 =====
+    // ===== 4. 绘制对话气泡（不透明） =====
     this.bubbles.forEach(bubble => this.drawBubble(bubble, scale, offX, offY));
 
-    ctx.restore();
-
-    // UI 叠加层
+    // ===== 5. UI 叠加层 =====
     this.drawUI();
   }
 
@@ -447,21 +507,30 @@ class AITown {
     const ts = this.tileDim;
     const px = npc.x * ts * scale + offX;
     const py = npc.y * ts * scale + offY;
-    const drawSize = ts * scale * this.npcScale * 0.6;
+    const drawSize = ts * scale * this.npcScale;
 
     // 阴影
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.beginPath();
-    ctx.ellipse(px, py + drawSize * 0.45, drawSize * 0.3, drawSize * 0.12, 0, 0, Math.PI * 2);
+    ctx.ellipse(px, py + drawSize * 0.42, drawSize * 0.28, drawSize * 0.1, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 精灵图
+    // 精灵图 —— 使用精确的像素坐标
     if (this.spriteImg && this.spriteImg.complete) {
-      const dirOffset = { down: 0, left: 1, right: 2, up: 3 }[npc.dir] || 0;
-      const col = npc.spriteCol + npc.frame;
-      const row = npc.spriteRow + dirOffset;
-      ctx.drawImage(this.spriteImg, col * 32, row * 32, 32, 32, px - drawSize / 2, py - drawSize / 2, drawSize, drawSize);
+      const spriteInfo = SPRITE_DATA[npc.character];
+      if (spriteInfo) {
+        const dirData = spriteInfo[npc.dir] || spriteInfo.down;
+        const sx = dirData.x + npc.frame * 32;  // 每帧偏移 32px
+        const sy = dirData.y;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(
+          this.spriteImg,
+          sx, sy, 32, 32,                    // 源
+          px - drawSize / 2, py - drawSize / 2, drawSize, drawSize  // 目标
+        );
+      }
     } else {
+      // 后备：彩色圆圈
       ctx.fillStyle = npc.color;
       ctx.beginPath();
       ctx.arc(px, py, drawSize * 0.3, 0, Math.PI * 2);
@@ -469,18 +538,18 @@ class AITown {
     }
 
     // 名字标签
-    ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.font = 'bold 10px monospace';
+    ctx.font = 'bold 11px monospace';
     ctx.textAlign = 'center';
     const nameW = ctx.measureText(npc.name).width + 8;
-    ctx.fillRect(px - nameW / 2, py - drawSize * 0.65, nameW, 12);
+    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+    ctx.fillRect(px - nameW / 2, py - drawSize * 0.62, nameW, 14);
     ctx.fillStyle = '#fff';
-    ctx.fillText(npc.name, px, py - drawSize * 0.56);
+    ctx.fillText(npc.name, px, py - drawSize * 0.52);
 
+    // 对话状态指示
     if (npc.state === 'talk') {
-      ctx.fillStyle = '#FFD700';
-      ctx.font = '10px monospace';
-      ctx.fillText('💬', px + drawSize * 0.3, py - drawSize * 0.3);
+      ctx.font = '12px monospace';
+      ctx.fillText('💬', px + drawSize * 0.35, py - drawSize * 0.2);
     }
   }
 
@@ -488,52 +557,58 @@ class AITown {
     const ctx = this.ctx;
     const ts = this.tileDim;
     const px = bubble.npc.x * ts * scale + offX;
-    const py = bubble.npc.y * ts * scale + offY - ts * scale * 1.5;
+    const py = bubble.npc.y * ts * scale + offY - ts * scale * 1.8;
 
     const alpha = Math.min(1, bubble.life);
     ctx.globalAlpha = alpha;
-    ctx.font = '11px monospace';
-    const text = bubble.text.length > 40 ? bubble.text.substring(0, 37) + '...' : bubble.text;
-    const lines = this.wrapText(text, 180);
-    const lineH = 14;
-    const bubbleW = Math.max(...lines.map(l => ctx.measureText(l).width)) + 16;
-    const bubbleH = lines.length * lineH + 10;
+    ctx.font = '12px "Microsoft YaHei", "PingFang SC", sans-serif';
+    const text = bubble.text.length > 28 ? bubble.text.substring(0, 25) + '...' : bubble.text;
+    const textWidth = ctx.measureText(text).width;
+    const bubbleW = textWidth + 16;
+    const bubbleH = 24;
 
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    // 气泡背景
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
     ctx.strokeStyle = 'rgba(0,0,0,0.3)';
     ctx.lineWidth = 1;
     this.roundRect(ctx, px - bubbleW / 2, py - bubbleH, bubbleW, bubbleH, 6);
-    ctx.fill(); ctx.stroke();
+    ctx.fill();
+    ctx.stroke();
 
+    // 气泡尾巴
     ctx.beginPath();
-    ctx.moveTo(px - 4, py); ctx.lineTo(px + 4, py); ctx.lineTo(px, py + 6);
-    ctx.closePath(); ctx.fill();
+    ctx.moveTo(px - 4, py);
+    ctx.lineTo(px + 4, py);
+    ctx.lineTo(px, py + 6);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.fill();
 
+    // 文字
     ctx.fillStyle = '#333';
     ctx.textAlign = 'center';
-    lines.forEach((line, i) => ctx.fillText(line, px, py - bubbleH + 8 + (i + 1) * lineH));
+    ctx.fillText(text, px, py - bubbleH / 2 + 4);
     ctx.globalAlpha = 1;
   }
 
   drawUI() {
     const ctx = this.ctx;
     const w = this.canvas.width;
-    ctx.fillStyle = 'rgba(0,0,0,0.5)';
-    ctx.font = 'bold 12px monospace';
+    ctx.font = 'bold 12px "Microsoft YaHei", monospace';
     ctx.textAlign = 'left';
 
     const dayProgress = Math.min(1, (Date.now() - this.dayStartTime) / this.dayDuration);
-    const infoLines = [`🏠 AI 小镇 — 第 ${this.dayCount} 天`, `⏱ ${Math.ceil((1 - dayProgress) * 60)}s 后新一天`];
+    const infoLines = [`🏠 AI 小镇 — 第 ${this.dayCount} 天`, `⏱ ${Math.ceil((1 - dayProgress) * 60)}秒后新一天`];
     this.npcs.forEach(npc => {
       const stateIcon = { wander: '🚶', walk_to: '➡️', talk: '💬', idle: '😴' }[npc.state] || '❓';
       const memCount = this.memories[npc.name]?.length || 0;
-      infoLines.push(`${stateIcon} ${npc.name} — ${memCount} 条记忆`);
+      infoLines.push(`${stateIcon} ${npc.name} — ${memCount}条记忆`);
     });
 
     let yOff = 8;
     infoLines.forEach(line => {
       const tw = ctx.measureText(line).width + 12;
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
       ctx.fillRect(8, yOff, tw, 16);
       ctx.fillStyle = '#fff';
       ctx.fillText(line, 14, yOff + 12);
@@ -546,9 +621,9 @@ class AITown {
       let sy = 8;
       recent.forEach(s => {
         const line = `[D${s.day}] ${s.text}`;
-        const displayLine = line.length > 35 ? line.substring(0, 32) + '...' : line;
+        const displayLine = line.length > 30 ? line.substring(0, 27) + '...' : line;
         const tw = ctx.measureText(displayLine).width + 12;
-        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
         ctx.fillRect(w - tw - 8, sy, tw, 16);
         ctx.fillStyle = '#ffe082';
         ctx.fillText(displayLine, w - 14, sy + 12);
@@ -565,20 +640,6 @@ class AITown {
     ctx.arcTo(x, y + h, x, y, r);
     ctx.arcTo(x, y, x + w, y, r);
     ctx.closePath();
-  }
-
-  wrapText(text, maxWidth) {
-    const ctx = this.ctx;
-    const words = text.split(' ');
-    const lines = [];
-    let current = '';
-    for (const word of words) {
-      const test = current ? current + ' ' + word : word;
-      if (ctx.measureText(test).width > maxWidth) { if (current) lines.push(current); current = word; }
-      else current = test;
-    }
-    if (current) lines.push(current);
-    return lines;
   }
 
   getStatus() {
