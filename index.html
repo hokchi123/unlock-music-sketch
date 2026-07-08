@@ -30,7 +30,18 @@
       background-size: cover;
       background-position: center;
       background-repeat: no-repeat;
-      opacity: 0.15;
+      opacity: 0.12;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    /* AI 小镇 Canvas 背景层：固定在壁纸之上、内容之下 */
+    #aiTownCanvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
       z-index: 0;
       pointer-events: none;
     }
@@ -410,6 +421,9 @@
 <body>
   <!-- ===== 壁纸背景层（最底层，不遮挡任何内容） ===== -->
   <div class="wallpaper-bg"></div>
+
+  <!-- ===== AI 小镇背景 Canvas（角色自动走动） ===== -->
+  <canvas id="aiTownCanvas"></canvas>
 
   <!-- ===== Header ===== -->
   <header class="header">

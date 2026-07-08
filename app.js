@@ -3,15 +3,16 @@
 // UI 组件：wired-elements (RoughJS + Lit Web Components)
 // ============================================================
 
-// ---- 导入 wired-elements 组件 ----
-import './lib/wired-button.js';
-import './lib/wired-input.js';
-import './lib/wired-card.js';
-import './lib/wired-toggle.js';
-import './lib/wired-tabs.js';
-import './lib/wired-tab.js';
-import './lib/wired-divider.js';
-import './lib/wired-link.js';
+// ---- 导入 AI 小镇引擎 ----
+import { AITown } from './ai-town.js';
+
+// ---- wired-elements 组件（容错加载）----
+// 使用动态 import 避免单个组件失败影响全局
+['./lib/wired-button.js', './lib/wired-input.js', './lib/wired-card.js',
+ './lib/wired-toggle.js', './lib/wired-tabs.js', './lib/wired-tab.js',
+ './lib/wired-divider.js', './lib/wired-link.js'].forEach(src => {
+  import(src).catch(() => {});
+});
 
 // ============================================================
 // 工具函数
@@ -295,6 +296,40 @@ window.addEventListener('DOMContentLoaded', () => {
   console.log('🎵 音乐解锁 (Unlock Music) — 手绘风复刻版');
   console.log('UI 组件：wired-elements (RoughJS + Lit)');
   console.log('原项目：https://um-react.netlify.app/');
+
+  // ===== 启动 AI 小镇背景 =====
+  const canvas = document.getElementById('aiTownCanvas');
+  if (canvas) {
+    const resizeCanvas = () => {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    };
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    // 加载精灵图
+    const spriteImg = new Image();
+    spriteImg.src = './assets/32x32folk.png';
+    spriteImg.onload = () => {
+      console.log('[AI 小镇] 精灵图加载完成');
+    };
+
+    // 创建并启动 AI 小镇
+    const aiTown = new AITown(canvas, { seed: 42, opacity: 0.4, npcScale: 1.5 });
+    aiTown.loadSprite(spriteImg);
+    aiTown.start();
+
+    console.log('[AI 小镇] 3 个角色已启动，正在自由走动...');
+    console.log('[AI 小镇] 角色：Lucky（乐天派）、Bob（暴躁老哥）、Alice（科学家）');
+    console.log('[AI 小镇] 每个角色预置 10 条记忆，自动生成剧情');
+
+    // 每 30 秒在控制台打印一次状态摘要
+    setInterval(() => {
+      const status = aiTown.getStatus();
+      console.log(`[AI 小镇] 第 ${status.day} 天 | ${status.npcs.map(n => `${n.name}(${n.state})`).join(', ')}`);
+      console.log(`[AI 小镇] 记忆：${status.memories.map(m => `${m.character}=${m.count}条`).join(', ')}`);
+    }, 30000);
+  }
 });
 
 // 监听窗口大小变化，重绘所有 wired 组件
