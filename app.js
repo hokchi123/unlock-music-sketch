@@ -337,9 +337,9 @@ window.addEventListener('DOMContentLoaded', () => {
       startTown();
     }
 
-    console.log('[AI 小镇] 3 个角色已启动，正在自由走动...');
-    console.log('[AI 小镇] 角色：Lucky（乐天派）、Bob（暴躁老哥）、Alice（科学家）');
-    console.log('[AI 小镇] 每个角色预置 10 条记忆，自动生成剧情');
+    console.log('[AI 小镇] 6 个角色已启动，正在自由走动...');
+    console.log('[AI 小镇] 角色：Lucky（乐天派）、Bob（暴躁老哥）、Alice（科学家）、Kurt（百科全书）、Stella（精明骗子）、Pete（虔诚信徒）');
+    console.log('[AI 小镇] 含碰撞检测、桥梁、每个角色预置 10 条记忆，自动生成剧情');
 
     // 每 30 秒在控制台打印一次状态摘要
     setInterval(() => {
